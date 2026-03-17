@@ -6,14 +6,17 @@ A voice note recorder and transcription viewer built with Angular 21, deployed o
 
 ---
 
-## Setup
+## TL;DR
 
-### Prerequisites
+Everything you need to know in one place.
 
-- Node.js 22+
-- Angular CLI 21: `npm install -g @angular/cli`
+### What it does
 
-### Local development
+PWA that lets you record a voice note, get it automatically transcribed via Google Speech-to-Text, then view, edit, play back, and delete notes. Works offline (app shell cached via service worker).
+
+### Setup
+
+**Prerequisites:** Node.js 22+, Angular CLI 21 (`npm install -g @angular/cli`), the .NET API running locally.
 
 ```bash
 npm install
@@ -21,160 +24,162 @@ ng serve
 # → http://localhost:4200
 ```
 
-The app calls the API at `http://localhost:5116` in development (configured in `src/environments/environment.ts`). Start the .NET API locally before using the recorder.
-
-### Running tests
+In dev, the app proxies API calls to `http://localhost:5116`. Start the .NET backend first.
 
 ```bash
-ng test
-# Runs 35 unit tests via Vitest — no browser required
+ng test          # 35 unit tests via Vitest, no browser needed
+ng build --configuration production   # output: dist/voice-notes-app/browser/
+./deploy.sh      # builds Docker image, pushes to Artifact Registry, deploys to Cloud Run
 ```
 
-### Production build
+### Architecture
 
-```bash
-ng build --configuration production
-# Output: dist/voice-notes-app/browser/
-```
-
-### Deploying to Cloud Run
-
-```bash
-./deploy.sh
-# Builds Docker image, pushes to Artifact Registry, deploys as Cloud Run service
-```
-
-The `deploy.sh` script assumes `gcloud` is authenticated and the Artifact Registry repo exists at `us-central1-docker.pkg.dev/<project-id>/voice-notes/ui`.
-
----
-
-## Architecture
-
-### Component tree
+Standalone Angular 21 app, no NgRx, no external UI library.
 
 ```
 App (router outlet)
-├── Landing          — login page
-└── Main             — protected route (/app)
-    ├── RecorderComponent     — mic capture, transcription, save
+├── Landing                     — login page (/login)
+└── Main                        — protected shell (/app, authGuard)
+    ├── RecorderComponent       — mic capture → transcribe → save
     └── VoiceNotesListComponent — list, playback, edit, delete
 ```
 
-### State management — Angular Signals
+**State:** Angular Signals (`signal`, `computed`, `effect`, `input`, `output`) throughout. Chosen over RxJS BehaviorSubjects to avoid subscription boilerplate. No NgRx — overkill for this scope.
 
-All component state uses `signal()` / `computed()` (Angular 16+) instead of `BehaviorSubject` or NgRx. Signals were chosen because:
+**Inter-component communication:** `RecorderComponent` emits a `noteSaved` output → `Main` catches it, updates a `lastSavedNote` signal → `VoiceNotesListComponent` receives it as an input and uses `effect()` to prepend the new note. Neither child knows about the other.
 
-- No subscription boilerplate (`subscribe` / `unsubscribe`)
-- Change detection is fine-grained by default in the signal-based model
-- `input()` signal inputs and `output()` typed events replace `@Input()` / `@Output()` decorators cleanly
-- `effect()` in `VoiceNotesListComponent` reactively prepends a new note when the parent passes `latestNote` down
+**Auth:** Username + password → JWT, stored in `localStorage`. A functional `authGuard` protects `/app`. No token refresh — backend issues a static 24-hour JWT.
 
-**Alternative Options:** NgRx Signals Store-unnecessary overhead since it is only an assignment.
+**HTTP:** `HttpClient` with headers attached per-request. No interceptor — there's only one authenticated service so an interceptor would be overhead without benefit here.
 
-### Inter-component communication
+**Audio recording:** Native `MediaRecorder` API, `audio/webm`, 250ms chunks. On stop, chunks assemble into a `Blob` and a preview plays via `URL.createObjectURL`. Blob URLs are revoked on discard and component destroy.
 
-```
-RecorderComponent  →  (noteSaved) output  →  MainComponent.onNoteSaved()
+**Audio playback:** Fetched blobs are cached in a `Map<noteId, objectUrl>` so replaying the same note skips the network. All cached URLs are revoked on `ngOnDestroy`.
 
-                                              ↓ sets lastSavedNote signal
-
-VoiceNotesListComponent  ←  [latestNote] input  ←  lastSavedNote()
-```
-
-The parent (`Main`) acts as a coordinator. it holds one signal and wires the two children together. Neither child knows about the other.
-
-### Auth
-
-JWT token is stored in `localStorage` under `vn_token`. `AuthService` exposes a readonly signal (`user`) that all components read. An `authGuard` functional guard protects `/app` and redirects to `/login` if no token is present.
-
-**What we can do further:** token refresh, token expiry checks, or OAuth flows. The backend issues a static JWT on login.
-
-### HTTP
-
-`HttpClient` is used for all API calls via `VoiceNotesApi` and `AuthApi` services. Auth headers are attached per-request from `AuthService.getToken()` rather than via an interceptor — kept simple given there is only one authenticated service.
-
-**What I could have used alterantively:** An `HttpInterceptor` would be cleaner if there were multiple services or header variants. But actually it will be too much for an assignment.
-
-### Audio recording
-
-`MediaRecorder` API captures audio in `audio/webm` chunks (250 ms timeslices). On stop, chunks are assembled into a single `Blob` and a preview `<audio>` element is created via `URL.createObjectURL`.
-
-Blob URLs are revoked on discard and on component destroy to avoid memory leaks.
-
-### Audio playback
-
-Fetched audio blobs are cached in a `Map<noteId, objectUrl>` inside `VoiceNotesListComponent`. Replaying the same note skips the network request and plays from the cached URL. All cached object URLs are revoked on `ngOnDestroy`.
-
-### Deployment -> 
-
-**This is where I spent 5-6 hours. Beyond my expectation. As I was facing some issues with AWS, so went for GCP (Google Cloud Platform) and as I was new to it, I spent most hours learning it. Bad decision, I agree. But in API README.md I have explained it more.**
-
-- **Container:** Multi-stage Docker build — Node 22 Alpine compiles the app, nginx 1.27 Alpine serves the static output on port 8080.
-- **nginx config:** SPA fallback (`try_files $uri $uri/ /index.html`) so Angular's client-side router works on direct URL navigation. Static assets get a `1y` cache header.
-- **Service Worker:** `@angular/service-worker` is registered in production for offline caching of the app shell.
-- **CORS:** The .NET API's `Cors:AllowedOrigins` is configured via Cloud Run env vars to allow both the stable Cloud Run URL and the `localhost:4200` dev origin.
-
----
-
-## Libraries and services used
-
-| Library / Service | Why | Alternative |
-|---|---|---|
-| **Angular 21** | I was well versed with Angular. | React + hand-rolled routing/DI |
-| **Angular Signals** | I came to know about these recently, so thought of trying it. But apart from this it provides fine-grained reactivity without RxJS for local component state | NgRx, BehaviorSubject |
-| **Vitest** | Angular 21's default test runner (replaces Karma/Jest); fast, no browser required | Jest (requires additional transform setup) which was overhead for an assignment prohject |
-| **Angular TestBed** | Official Angular unit test harness for component + DI testing | Shallow render libraries |
-| **`@angular/service-worker`** | PWA offline support and app-shell caching with zero custom code | Workbox |
-| **Google Cloud Run** | Got free credits :P. Though serverless container hosting| Firebase Hosting -> But due to backend constraints of integrating speech to text model went with GCP|
-| **MediaRecorder API** | Native browser API for microphone capture — no third-party library needed | `recordrtc`, `opus-media-recorder` |
-| **Permissions API** | Queries mic permission state without triggering a browser prompt | `try/catch` around `getUserMedia` only |
-
----
-
-## Assumptions and exclusions
+**Deployment:** Multi-stage Docker build — Node 22 Alpine compiles, nginx 1.27 Alpine serves on port 8080 with SPA fallback and 1-year cache headers on versioned assets. Service worker enabled in production for offline app shell.
 
 ### Assumptions
 
-- One user per session — auth is username/password with a static JWT; no multi-tenant isolation. As it would have required complimentary implementation in API. 
-- Audio quality: `audio/webm` is recorded without codec constraints. Playback relies on the browser's native decoder.
-- The API returns notes in reverse-chronological order. The list does not re-sort after edits.
-- A newly saved note is prepended to the list client-side without re-fetching from the API. I would not have gone for this in production for consistencies.
+- **Single tenant, single user per session.** No multi-tenant isolation or organisation concept. Username + password is the only auth method.
+- **Audio format is always `audio/webm`.** No runtime codec negotiation. Safari on iOS records in `audio/mp4` — notes recorded on iOS may not play back correctly on other browsers.
+- **API returns notes in reverse-chronological order.** The list doesn't re-sort on edits.
+- **A newly saved note is prepended client-side** without re-fetching. Fine for a demo; in production this can get out of sync if the user has multiple sessions open.
+- **No pagination.** All notes are fetched in a single `GET /notes` call. Acceptable at this scale.
+- **No real-time updates.** The list only refreshes on load. Concurrent sessions won't see each other's changes.
 
-### Excluded features
+### Libraries & Services
 
-| Feature | Reason excluded | Risk if added later |
-|---|---|---|
-| **Pagination / infinite scroll** | Notes list fetches all notes in a single `GET /notes` call. Acceptable for this usecase of assignment. | At scale (thousands of notes), this becomes slow and expensive. The list component would need cursor-based pagination and the "prepend on save" client-side logic would need to account for page boundaries. I could have used libraries like PrimeNG and displayed a proper table.|
-| **Search / filter** | No search UI or API endpoint. | Requires backend full-text search (e.g. Firestore, Elasticsearch) and debounced input handling on the frontend. |
-| **Real-time updates** | No WebSocket or polling. Transcription for large audios can take time so better implementation would be starting a job and save the note. And then in the voice notes list we can show the transcription progress using polling (SignalR). Also the voice notes list only refreshes on load or manual Refresh click. | Concurrent users editing the same account would not see each other's changes. Would require SSE or WebSockets. |
-| **Token refresh / expiry** | JWT is accepted until the backend rejects it; no expiry check or refresh flow. | Long sessions will silently fail API calls. Needs a 401 interceptor and refresh token endpoint. |
-| **Error retry** | API errors show an error message only; no automatic retry with back-off. | Transient network failures require a manual page reload. `RxJS retry()` or `retryWhen()` would help. |
-| **Accessibility (full)** | Basic `aria-label` attributes are present but no keyboard trap management in the modal, no focus restoration after close. | Screen reader users cannot fully operate the edit modal. |
-| **E2E tests** | Only unit tests are written. Angular CLI scaffolds `ng e2e` but no framework was configured. | Playwright or Cypress would be needed for full flow coverage (record → transcribe → save → playback). |
-| **Audio format negotiation** | `audio/webm` is hardcoded. Safari on iOS records in a different format (`audio/mp4`). | Playback of notes recorded on one browser may fail on another. `MediaRecorder.isTypeSupported()` should be used to select a format at runtime. |
+| Library / Service | Why |
+|---|---|
+| **Angular 21** | Already familiar with it; standalone components and signals are a clean fit for this type of app |
+| **Angular Signals** | Fine-grained reactivity with no subscription lifecycle to manage |
+| **Vitest** | Angular 21's default test runner — fast, no browser required |
+| **`@angular/service-worker`** | PWA offline caching with no custom service worker code |
+| **MediaRecorder API** | Native browser API, no third-party library needed |
+| **Permissions API** | Checks mic permission state without triggering a browser prompt |
+| **Google Cloud Run** | Free tier credits; keeps frontend and backend on the same platform as the API |
+| **nginx** | Lightweight static server, handles SPA routing fallback |
 
 ---
 
-## Project structure
+## Architecture — In More Detail
+
+### State management — Angular Signals
+
+All component state is managed with `signal()` / `computed()`. Angular 19+ makes signals the idiomatic choice for component-local reactive state:
+
+- No `subscribe`/`unsubscribe` boilerplate
+- Fine-grained change detection without `OnPush` configuration
+- `input()` and `output()` replace `@Input()` / `@Output()` decorators cleanly
+- `effect()` in `VoiceNotesListComponent` reacts to the `latestNote` input and prepends to the list
+
+NgRx would have been unnecessary overhead for this scope.
+
+### Authentication & Routing
+
+**Routes:**
+- `/` → redirect to `/login`
+- `/login` → `Landing` (public)
+- `/app` → `Main` (protected by `authGuard`)
+- `**` → redirect to `/login`
+
+JWT is stored in `localStorage` under `vn_token`. The guard calls `AuthService.isLoggedIn()` — if false, redirects to `/login`. No client-side expiry check; the backend will reject an expired token and the UI will show an error.
+
+### HTTP
+
+Base URLs:
+- **Dev:** `/api` — proxied to `http://localhost:5116` via `proxy.conf.json`
+- **Prod:** `https://voice-notes-api-164894947577.us-central1.run.app/api`
+
+No interceptors. Auth headers attached directly in `VoiceNotesApi.service.ts`. An interceptor would be cleaner if there were multiple authenticated services, but it's not worth the indirection here.
+
+### Deployment
+
+**Docker (multi-stage):**
+1. Node 22 Alpine — `npm ci` + `ng build --configuration production`
+2. nginx 1.27 Alpine — serves `dist/voice-notes-app/browser/` on port 8080
+
+**nginx** is configured with `try_files $uri $uri/ /index.html` so Angular's client-side router handles all URL navigation. Versioned static assets get `Cache-Control: max-age=31536000`.
+
+**Service worker** (`ngsw-config.json`) prefetches the app shell in production. Registered after 30 seconds of idle to not compete with initial load.
+
+---
+
+## Assumptions & Exclusions
+
+| Feature | Not included because | Risk if added later |
+|---|---|---|
+| Pagination | Single `GET /notes` is fine for small datasets | At scale, needs cursor-based pagination and changes to the client-side prepend logic |
+| Search / filter | No full-text search on the backend | Requires backend FTS and debounced input handling |
+| Real-time updates | No WebSocket / polling | Concurrent sessions won't sync; would need SSE or WebSockets (SignalR on .NET side) |
+| Token refresh | Backend issues a static 24-hour JWT | Long sessions silently fail; needs a 401 interceptor and refresh endpoint |
+| Audio format negotiation | `audio/webm` hardcoded | Safari iOS records `audio/mp4` — cross-browser playback breaks without `MediaRecorder.isTypeSupported()` |
+| E2E tests | Unit tests only | Full flow (record → transcribe → save → playback) needs Playwright or Cypress |
+| Full accessibility | Basic `aria-label` attributes present | Edit modal has no keyboard trap or focus restoration — screen readers can't fully use it |
+
+---
+
+## Libraries & Services — Full List
+
+| Library / Service | Version | Purpose |
+|---|---|---|
+| **Angular** | 21.2.0 | Framework — standalone components, signals, router, forms, HttpClient |
+| **RxJS** | ~7.8.0 | Still used by Angular internals; avoided in app code where signals suffice |
+| **`@angular/service-worker`** | 21.2.0 | PWA offline caching and app shell |
+| **TypeScript** | ~5.9.2 | Language |
+| **Vitest** | ^4.0.8 | Unit test runner (replaces Karma) |
+| **Angular TestBed** | 21.2.0 | Component + DI testing harness |
+| **Prettier** | ^3.8.1 | Code formatting |
+| **MediaRecorder API** | (native) | Microphone capture |
+| **Permissions API** | (native) | Mic permission query without prompting |
+| **Docker + nginx** | Node 22, nginx 1.27 | Multi-stage build + static serving |
+| **Google Cloud Run** | — | Serverless container hosting |
+| **Artifact Registry** | — | Docker image storage |
+
+---
+
+## Project Structure
 
 ```
 src/
   app/
     api/
-      auth-api.service.ts       — login endpoint
-      voice-notes-api.service.ts — notes CRUD + audio endpoints
-    api.ts                      — barrel re-export
-    auth.guard.ts               — route guard
-    auth.service.ts             — JWT token + user signal
-    landing/                    — login page component
-    main/                       — shell: wires recorder ↔ list
-    recorder/                   — mic capture, transcription, save
-    voice-notes-list/           — notes list, playback, edit, delete
+      auth-api.service.ts          — POST /auth/login
+      voice-notes-api.service.ts   — notes CRUD, transcribe, audio stream
+    api.ts                         — barrel re-export
+    auth.guard.ts                  — functional route guard
+    auth.service.ts                — JWT token + user signal
+    landing/                       — login page
+    main/                          — shell: wires recorder ↔ list
+    recorder/                      — mic capture, transcription, save flow
+    voice-notes-list/              — notes list, playback, edit, delete
   environments/
-    environment.ts              — apiBaseUrl (localhost)
-    environment.production.ts   — apiBaseUrl (Cloud Run)
-  styles.scss                   — design tokens, shared component styles
-Dockerfile                      — multi-stage build (Node → nginx)
-nginx.conf                      — SPA config, port 8080
-deploy.sh                       — Cloud Run deploy script
+    environment.ts                 — dev: apiBaseUrl → localhost:5116
+    environment.production.ts      — prod: apiBaseUrl → Cloud Run URL
+  styles.scss                      — design tokens, global styles
+Dockerfile                         — multi-stage build (Node → nginx)
+nginx.conf                         — SPA fallback, port 8080
+deploy.sh                          — Cloud Run deploy script
+ngsw-config.json                   — service worker asset config
+proxy.conf.json                    — dev proxy to .NET API
 ```
