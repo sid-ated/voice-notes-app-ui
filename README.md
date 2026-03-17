@@ -2,7 +2,7 @@
 
 A voice note recorder and transcription viewer built with Angular 21, deployed on Google Cloud Run.
 
-**Live URL:** `https://voice-notes-ui-164894947577.us-central1.run.app`
+**Live URL:** https://voice-notes-ui-164894947577.us-central1.run.app
 
 ---
 
