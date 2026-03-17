@@ -1,0 +1,100 @@
+<section class="card" aria-label="Previous recordings">
+  <div class="notes-list-header">
+    <h2 class="section-title">Previous Recordings</h2>
+    <button class="btn btn--ghost btn--sm" (click)="loadNotes()" [disabled]="loadingNotes()">
+      ↻ Refresh
+    </button>
+  </div>
+
+  @if (loadingNotes()) {
+    <p class="state-msg">Loading notes…</p>
+  } @else if (notesError()) {
+    <p class="form-error" role="alert">{{ notesError() }}</p>
+  } @else if (notes().length === 0) {
+    <div class="empty-state">
+      <span class="empty-state__icon">🎙️</span>
+      <p class="empty-state__title">No recordings yet</p>
+      <p class="empty-state__sub">Record and transcribe your first voice note using the recorder above.</p>
+    </div>
+  } @else {
+    <ul class="notes-list" role="list">
+      @for (note of notes(); track note.id) {
+        <li class="note-row" [class.note-row--playing]="playingId() === note.id">
+          @if (loadingAudioId() === note.id) {
+            <div class="audio-progress" role="progressbar" aria-label="Loading audio"></div>
+          }
+          <div class="note-row__main">
+            <div class="note-row__info">
+              <span class="note-row__date">🕒 {{ formatDate(note.createdAt) }}</span>
+              <p class="note-row__preview">{{ note.transcription }}</p>
+            </div>
+            <div class="note-row__actions">
+              <button
+                class="btn btn--icon"
+                [class.btn--icon--active]="playingId() === note.id"
+                (click)="playNote(note)"
+                [disabled]="loadingAudioId() === note.id"
+                [attr.aria-label]="playingId() === note.id ? 'Pause' : 'Play'"
+                [title]="playingId() === note.id ? 'Pause' : (loadingAudioId() === note.id ? 'Loading…' : 'Play')"
+              >
+                @if (loadingAudioId() === note.id) {
+                  <span class="btn__spinner btn__spinner--dark" aria-hidden="true"></span>
+                } @else {
+                  {{ playingId() === note.id ? '⏸' : '▶️' }}
+                }
+              </button>
+              <button
+                class="btn btn--icon"
+                (click)="openEdit(note)"
+                aria-label="View / Edit transcription"
+                title="View / Edit"
+              >
+                ✏️
+              </button>
+              <button
+                class="btn btn--icon btn--icon--danger"
+                (click)="deleteNote(note.id)"
+                [disabled]="deletingId() === note.id"
+                aria-label="Delete note"
+                title="Delete"
+              >
+                🗑️
+              </button>
+            </div>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>
+
+<!-- Edit Modal -->
+@if (editingNote()) {
+  <div class="modal-backdrop" role="dialog" aria-modal="true" aria-label="Edit transcription">
+    <div class="modal">
+      <div class="modal__header">
+        <h3 class="modal__title">Edit Transcription</h3>
+        <button class="btn btn--ghost btn--sm" (click)="closeEdit()" aria-label="Close">✕</button>
+      </div>
+      <p class="modal__date">🕒 {{ formatDate(editingNote()!.createdAt) }}</p>
+      <textarea
+        class="form-textarea"
+        rows="8"
+        [ngModel]="editText()"
+        (ngModelChange)="editText.set($event)"
+        [ngModelOptions]="{standalone: true}"
+        aria-label="Edit transcription text"
+      ></textarea>
+      <div class="modal__footer">
+        <button class="btn btn--ghost" (click)="closeEdit()">Cancel</button>
+        <button class="btn btn--primary" [disabled]="savingEdit()" (click)="saveEdit()">
+          @if (savingEdit()) {
+            <span class="btn__spinner" aria-hidden="true"></span> Saving…
+          } @else {
+            Save changes
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+}

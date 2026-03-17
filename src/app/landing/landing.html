@@ -1,0 +1,57 @@
+<div class="landing">
+  <div class="landing__card">
+    <div class="landing__logo">
+      <span class="landing__logo-icon">🎙️</span>
+      <h1 class="landing__app-name">VoiceNotes</h1>
+      <p class="landing__tagline">Record, transcribe, and revisit your thoughts.</p>
+    </div>
+
+    <form class="landing__form" (ngSubmit)="login()">
+      <div class="form-group">
+        <label for="username" class="form-label">Username</label>
+        <input
+          id="username"
+          type="text"
+          class="form-input"
+          placeholder="Enter your username"
+          [(ngModel)]="username"
+          name="username"
+          autocomplete="username"
+          required
+        />
+      </div>
+
+      <div class="form-group">
+        <label for="password" class="form-label">Password</label>
+        <input
+          id="password"
+          type="password"
+          class="form-input"
+          placeholder="Enter your password"
+          [(ngModel)]="password"
+          name="password"
+          autocomplete="current-password"
+          required
+        />
+      </div>
+
+      @if (error()) {
+        <div class="form-error" role="alert">{{ error() }}</div>
+      }
+
+      <!--More error handling and form validation rules can be added here as per need. Keeping it default and crisp for the test purposes-->
+
+      <button
+        type="submit"
+        class="btn btn--primary btn--full"
+        [disabled]="loading()"
+      >
+        @if (loading()) {
+          <span class="btn__spinner" aria-hidden="true"></span> Signing in…
+        } @else {
+          Sign In
+        }
+      </button>
+    </form>
+  </div>
+</div>

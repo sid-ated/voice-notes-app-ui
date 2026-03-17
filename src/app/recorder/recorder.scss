@@ -1,0 +1,156 @@
+// ── Mic permission prompt ─────────────────────────────────────────────────
+.mic-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg,
+    color-mix(in srgb, var(--color-primary) 8%, white),
+    color-mix(in srgb, var(--color-primary) 4%, white)
+  );
+  border: 1.5px solid color-mix(in srgb, var(--color-primary) 25%, transparent);
+
+  &__icon {
+    font-size: 1.5rem;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 4px rgba(108, 71, 255, 0.3));
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    font-size: 0.875rem;
+    font-weight: 700;
+    color: var(--color-primary);
+    margin: 0 0 0.15rem;
+  }
+
+  &__desc {
+    font-size: 0.78rem;
+    color: var(--color-text-muted);
+    margin: 0;
+    line-height: 1.4;
+  }
+}
+
+// ── State banner ───────────────────────────────────────────────────────────
+.recorder__state-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  border: 1.5px solid var(--color-border);
+  transition: background 0.3s, border-color 0.3s;
+
+  &--recording {
+    background: color-mix(in srgb, var(--color-danger) 8%, white);
+    border-color: color-mix(in srgb, var(--color-danger) 40%, transparent);
+  }
+
+  &--recorded {
+    background: color-mix(in srgb, var(--color-success) 8%, white);
+    border-color: color-mix(in srgb, var(--color-success) 40%, transparent);
+  }
+}
+
+.recorder__state-icon {
+  font-size: 1.25rem;
+  line-height: 1;
+  filter: drop-shadow(0 1px 3px rgba(0,0,0,0.1));
+}
+
+.recorder__state-label {
+  flex: 1;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+// ── Waveform bars (shown while recording) ─────────────────────────────────
+.waveform {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  flex-shrink: 0;
+
+  &__bar {
+    width: 3px;
+    border-radius: 2px;
+    background: var(--color-danger);
+    animation: waveform-bounce 0.9s ease-in-out infinite;
+
+    @for $i from 1 through 6 {
+      &:nth-child(#{$i}) {
+        animation-delay: #{($i - 1) * 0.1}s;
+        height: #{10 + (($i % 3) * 6)}px;
+      }
+    }
+  }
+}
+
+@keyframes waveform-bounce {
+  0%, 100% { transform: scaleY(0.4); opacity: 0.5; }
+  50%       { transform: scaleY(1.0); opacity: 1; }
+}
+
+// ── Controls ───────────────────────────────────────────────────────────────
+.recorder__controls {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.mic-denied-msg {
+  margin-top: 0.25rem;
+  width: 100%;
+}
+
+// ── Recording timer ────────────────────────────────────────────────────────
+.recording-timer {
+  font-size: 0.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  margin-left: auto;
+
+  &--muted {
+    color: var(--color-text-muted);
+    background: var(--color-surface-2);
+  }
+}
+
+// ── Preview ────────────────────────────────────────────────────────────────
+.recorder__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.875rem;
+  background: var(--color-surface-2);
+  border-radius: var(--radius-md);
+  border: 1.5px solid var(--color-border);
+}
+
+.recorder__audio {
+  width: 100%;
+  height: 40px;
+  border-radius: var(--radius-sm);
+  accent-color: var(--color-primary);
+}
+
+// ── Transcription ──────────────────────────────────────────────────────────
+.transcription-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}

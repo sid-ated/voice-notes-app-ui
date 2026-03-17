@@ -1,0 +1,15 @@
+<div class="main-page">
+
+  <header class="topbar">
+    <span class="topbar__brand">🎙️ VoiceNotes</span>
+    <div class="topbar__right">
+      <span class="topbar__user">{{ user()?.username }}</span>
+      <button class="btn btn--ghost btn--sm" (click)="logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <app-recorder (noteSaved)="onNoteSaved($event)" />
+
+  <app-voice-notes-list [latestNote]="lastSavedNote()" />
+
+</div>

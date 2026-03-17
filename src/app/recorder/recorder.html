@@ -1,0 +1,144 @@
+<section class="card" aria-label="Voice recorder">
+  <h2 class="section-title">New Recording</h2>
+
+  <!-- Mic permission prompt (shown on first visit / mobile) -->
+  @if (micPermission() === 'prompt' || micPermission() === 'unknown') {
+    <div class="mic-prompt" role="alert">
+      <span class="mic-prompt__icon">🎙️</span>
+      <div class="mic-prompt__body">
+        <p class="mic-prompt__title">Microphone access needed</p>
+        <p class="mic-prompt__desc">Allow access to start recording your voice notes.</p>
+      </div>
+      <button
+        class="btn btn--primary btn--sm"
+        (click)="requestMicAccess()"
+        [disabled]="requestingMicAccess()"
+      >
+        @if (requestingMicAccess()) {
+          <span class="btn__spinner" aria-hidden="true"></span>
+        } @else {
+          Allow
+        }
+      </button>
+    </div>
+  }
+
+  <!-- State banner -->
+  <div class="recorder__state-banner"
+       [class.recorder__state-banner--recording]="recordingState() === 'recording'"
+       [class.recorder__state-banner--recorded]="recordingState() === 'recorded'"
+       role="status"
+       aria-live="polite">
+    @if (recordingState() === 'idle') {
+      <span class="recorder__state-icon">🎙️</span>
+      <span class="recorder__state-label">Ready to record</span>
+    } @else if (recordingState() === 'recording') {
+      <div class="waveform" aria-hidden="true">
+        <span class="waveform__bar"></span>
+        <span class="waveform__bar"></span>
+        <span class="waveform__bar"></span>
+        <span class="waveform__bar"></span>
+        <span class="waveform__bar"></span>
+        <span class="waveform__bar"></span>
+      </div>
+      <span class="recorder__state-label">Recording in progress</span>
+      <span class="recording-timer">{{ recordingLabel() }}</span>
+    } @else {
+      <span class="recorder__state-icon">✅</span>
+      <span class="recorder__state-label">Recording captured</span>
+      <span class="recording-timer recording-timer--muted">{{ recordingLabel() }}</span>
+    }
+  </div>
+
+  <!-- Controls -->
+  <div class="recorder__controls">
+    @if (recordingState() === 'idle') {
+      <button
+        class="btn btn--record btn--full"
+        (click)="startRecording()"
+        [disabled]="micPermission() === 'denied'"
+        [title]="micPermission() === 'denied' ? 'Microphone access is blocked. Please allow it in browser settings.' : ''"
+        aria-label="Start recording"
+      >
+        <span class="record-dot" aria-hidden="true"></span> Start Recording
+      </button>
+      @if (micPermission() === 'denied') {
+        <p class="form-error mic-denied-msg" role="alert">
+          Microphone access is blocked. Enable it in your browser settings to record.
+        </p>
+      }
+    }
+
+    @if (recordingState() === 'recording') {
+      <button class="btn btn--stop btn--full" (click)="stopRecording()" aria-label="Stop recording">
+        ⏹ Stop Recording
+      </button>
+    }
+
+    @if (recordingState() === 'recorded') {
+      <button class="btn btn--ghost btn--sm" (click)="discardRecording()" aria-label="Discard recording">
+        ✕ Discard
+      </button>
+    }
+  </div>
+
+  <!-- Audio preview -->
+  @if (recordingState() === 'recorded' && previewUrl()) {
+    <div class="recorder__preview">
+      <p class="form-label">Preview before transcribing</p>
+      <audio class="recorder__audio" controls [src]="previewUrl()" aria-label="Recorded audio preview"></audio>
+    </div>
+  }
+
+  <!-- Transcribe button -->
+  @if (recordingState() === 'recorded') {
+    <button
+      class="btn btn--primary btn--full"
+      [disabled]="transcribing()"
+      (click)="transcribeNote()"
+    >
+      @if (transcribing()) {
+        <span class="btn__spinner" aria-hidden="true"></span> Transcribing…
+      } @else {
+        🔤 Transcribe Note
+      }
+    </button>
+
+    @if (transcribeError()) {
+      <p class="form-error" role="alert">{{ transcribeError() }}</p>
+    }
+  }
+
+  <!-- Transcription text area -->
+  @if (voiceNoteId()) {
+    <div class="transcription-group">
+      <label for="transcription" class="form-label">Transcription</label>
+      <textarea
+        id="transcription"
+        class="form-textarea"
+        rows="5"
+        placeholder="Transcribed text will appear here…"
+        [ngModel]="transcription()"
+        (ngModelChange)="transcription.set($event)"
+        [ngModelOptions]="{standalone: true}"
+        aria-label="Transcribed text (editable)"
+      ></textarea>
+    </div>
+
+    <button
+      class="btn btn--success btn--full"
+      [disabled]="saving()"
+      (click)="saveNote()"
+    >
+      @if (saving()) {
+        <span class="btn__spinner" aria-hidden="true"></span> Saving…
+      } @else {
+        💾 Save Voice Note
+      }
+    </button>
+
+    @if (saveSuccess()) {
+      <p class="form-success" role="status">Note saved successfully!</p>
+    }
+  }
+</section>

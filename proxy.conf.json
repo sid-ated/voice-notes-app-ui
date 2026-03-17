@@ -1,0 +1,7 @@
+{
+  "/api": {
+    "target": "https://voice-notes-api-164894947577.us-central1.run.app",
+    "secure": true,
+    "changeOrigin": true
+  }
+}
