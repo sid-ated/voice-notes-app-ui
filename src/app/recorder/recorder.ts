@@ -29,6 +29,7 @@ export class RecorderComponent implements OnInit, OnDestroy {
 
   micPermission = signal<'granted' | 'denied' | 'prompt' | 'unknown'>('unknown');
   requestingMicAccess = signal(false);
+  startingRecording = signal(false);
   private micPermissionStatus: PermissionStatus | null = null;
 
   private mediaRecorder: MediaRecorder | null = null;
@@ -91,6 +92,8 @@ export class RecorderComponent implements OnInit, OnDestroy {
   // ── Recording ─────────────────────────────────────────────────────────────
 
   async startRecording(): Promise<void> {
+    if (this.startingRecording()) return;
+    this.startingRecording.set(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       this.audioChunks = [];
@@ -113,6 +116,8 @@ export class RecorderComponent implements OnInit, OnDestroy {
       this.startTimer();
     } catch {
       alert('Microphone access denied. Please allow microphone access and try again.');
+    } finally {
+      this.startingRecording.set(false);
     }
   }
 
@@ -145,6 +150,7 @@ export class RecorderComponent implements OnInit, OnDestroy {
   }
 
   private startTimer(): void {
+    this.stopTimer();
     this.timerInterval = setInterval(() => {
       this.recordingSeconds.update((s) => s + 1);
     }, 1000);
@@ -154,6 +160,25 @@ export class RecorderComponent implements OnInit, OnDestroy {
     if (this.timerInterval) {
       clearInterval(this.timerInterval);
       this.timerInterval = null;
+    }
+  }
+
+  // ── Audio preview ─────────────────────────────────────────────────────────
+
+  // MediaRecorder does not write duration into the WebM container header, so
+  // the <audio> element reports Infinity until it scans the whole file.
+  // Seeking past the end forces the browser to discover the real duration immediately.
+  onPreviewMetadataLoaded(event: Event): void {
+    const audio = event.target as HTMLAudioElement;
+    if (audio.duration === Infinity) {
+      const onTimeUpdate = () => {
+        if (audio.duration !== Infinity) {
+          audio.removeEventListener('timeupdate', onTimeUpdate);
+          audio.currentTime = 0;
+        }
+      };
+      audio.addEventListener('timeupdate', onTimeUpdate);
+      audio.currentTime = 1e101;
     }
   }
 

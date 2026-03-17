@@ -56,11 +56,16 @@
       <button
         class="btn btn--record btn--full"
         (click)="startRecording()"
-        [disabled]="micPermission() === 'denied'"
+        [disabled]="micPermission() === 'denied' || startingRecording()"
         [title]="micPermission() === 'denied' ? 'Microphone access is blocked. Please allow it in browser settings.' : ''"
         aria-label="Start recording"
       >
-        <span class="record-dot" aria-hidden="true"></span> Start Recording
+        @if (startingRecording()) {
+          <span class="btn__spinner" aria-hidden="true"></span>
+        } @else {
+          <span class="record-dot" aria-hidden="true"></span>
+        }
+        Start Recording
       </button>
       @if (micPermission() === 'denied') {
         <p class="form-error mic-denied-msg" role="alert">
@@ -86,7 +91,9 @@
   @if (recordingState() === 'recorded' && previewUrl()) {
     <div class="recorder__preview">
       <p class="form-label">Preview before transcribing</p>
-      <audio class="recorder__audio" controls [src]="previewUrl()" aria-label="Recorded audio preview"></audio>
+      <audio class="recorder__audio" controls preload="auto" [src]="previewUrl()"
+             (loadedmetadata)="onPreviewMetadataLoaded($event)"
+             aria-label="Recorded audio preview"></audio>
     </div>
   }
 
